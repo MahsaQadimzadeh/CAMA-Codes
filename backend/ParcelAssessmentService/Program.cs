@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite;
 using ParcelAssessmentService.Data;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,7 +15,7 @@ builder.Services.AddDbContext<ParcelAssessmentDbContext>(options =>
 // Shared geometry services
 builder.Services.AddSingleton(NtsGeometryServices.Instance);
 
-// ✅ CORS (Frontend Vite dev server)
+// CORS (Frontend Vite dev server)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("DevCors", policy =>
@@ -29,21 +30,31 @@ builder.Services.AddCors(options =>
     });
 });
 
-// MVC / API + Swagger
-builder.Services.AddControllers();
+// ✅ Controllers + JSON options (prevents cycle crashes like Parcel -> Assessments -> Parcel -> ...)
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    });
+
+// Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+// Swagger (you can wrap this in if (app.Environment.IsDevelopment()) later)
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// ✅ Enable CORS BEFORE controllers
+// Enable CORS BEFORE controllers
 app.UseCors("DevCors");
 
 app.UseHttpsRedirection();
 app.UseAuthorization();
+
 app.MapControllers();
 
 app.Run();

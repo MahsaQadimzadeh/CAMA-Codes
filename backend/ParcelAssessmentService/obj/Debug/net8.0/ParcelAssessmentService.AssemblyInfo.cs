@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ParcelAssessmentService")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e5e8600678889c523bf50a43b3c158971eb1ec62")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4397a64ee088eeb066ba96f0b5405028b5a99f4b")]
 [assembly: System.Reflection.AssemblyProductAttribute("ParcelAssessmentService")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ParcelAssessmentService")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
