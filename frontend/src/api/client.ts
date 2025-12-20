@@ -92,8 +92,12 @@ export function deleteParcel(id: string) {
 }
 
 // ✅ Assessments endpoint (safe: no entity cycles)
-export function getAssessmentsByParcel(parcelId: string) {
-  return request<AssessmentDto[]>(`/api/assessments/byParcel/${parcelId}`);
+// export function getAssessmentsByParcel(parcelId: string) {
+//   return request<AssessmentDto[]>(`/api/assessments/byParcel/${parcelId}`);
+// }
+
+export async function getAssessmentsByParcel(parcelId: string) {
+  return request<any[]>(`/api/assessments/byParcel/${parcelId}`);
 }
 
 
