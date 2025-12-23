@@ -1,0 +1,9 @@
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.csproj.AssemblyReference.cache
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.GeneratedMSBuildEditorConfig.editorconfig
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.AssemblyInfoInputs.cache
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.AssemblyInfo.cs
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.csproj.CoreCompileInputs.cache
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.MvcApplicationPartsAssemblyInfo.cs
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.MvcApplicationPartsAssemblyInfo.cache
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/EFCoreNpgsqlNetTopologySuite.cs
+/Users/mqadimzadeh/Downloads/code/cama_app_v2/backend/ParcelAssessmentService/obj/Debug/net8.0/ParcelAssessmentService.sourcelink.json
