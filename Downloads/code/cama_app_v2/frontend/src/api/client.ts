@@ -1,36 +1,56 @@
+
+
 // frontend/src/api/client.ts
 
 export const API_BASE =
-  import.meta.env.VITE_API_BASE ?? "http://localhost:5100";
+  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5101";
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+type RequestOptions = RequestInit & {
+  allow404?: boolean; // if true, return null on 404 instead of throwing
+};
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { allow404, ...fetchOptions } = options;
+
   const res = await fetch(`${API_BASE}${path}`, {
+    ...fetchOptions,
     headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
+      ...(fetchOptions.headers || {}),
+      // Only set Content-Type automatically when we actually have a body
+      ...(fetchOptions.body ? { "Content-Type": "application/json" } : {}),
     },
-    ...options,
   });
+
+  // If caller wants to treat 404 as "no data"
+  if (res.status === 404 && allow404) {
+    return null as unknown as T;
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(
-      `API ${res.status}: ${res.statusText}${text ? ` - ${text}` : ""}`
-    );
+    throw new Error(`API ${res.status}: ${text || res.statusText}`);
   }
 
   if (res.status === 204) return undefined as T;
+
+  // Some endpoints might return empty body with 200/201 (rare, but safe)
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    const text = await res.text().catch(() => "");
+    return text as unknown as T;
+  }
+
   return (await res.json()) as T;
 }
 
-/* ---------- Types matching backend DTOs ---------- */
+/* ---------- DTO Types (match backend DTOs) ---------- */
 
 export type AssessmentSnapshotDto = {
   taxYear: number;
   landValue: number;
   buildingValue: number;
   assessedValue: number;
-  riskBand?: string | null;
+  notes?: string | null;
 };
 
 export type ParcelSummaryDto = {
@@ -45,23 +65,6 @@ export type ParcelSummaryDto = {
   latestAssessment?: AssessmentSnapshotDto | null;
 };
 
-export type AssessmentDto = {
-  id: string;
-  taxYear: number;
-  landValue: number;
-  buildingValue: number;
-  assessedValue: number;
-  riskBand?: string | null;
-  createdAt?: string | null;
-};
-
-export type SaleDto = {
-  id: string;
-  saleDate: string; // ISO string
-  salePrice: number;
-  salesRatio?: number | null;
-};
-
 export type ParcelDetailDto = {
   id: string;
   parcelNumber: string;
@@ -69,77 +72,161 @@ export type ParcelDetailDto = {
   landAreaSqFt: number;
   latitude: number | null;
   longitude: number | null;
-
   ownerId?: string | null;
-  ownerName?: string | null;
-
+  owner?: string | null;
   jurisdictionId?: string | null;
-  jurisdictionName?: string | null;
-
-  assessments: AssessmentDto[];
-  sales: SaleDto[];
+  jurisdiction?: string | null;
 };
 
-export type CreateOrUpdateParcelDto = {
-  parcelNumber: string;
-  siteAddress: string;
-  landAreaSqFt: number;
-  latitude: number | null;
-  longitude: number | null;
-  ownerId?: string | null;
-  jurisdictionId?: string | null;
+export type AssessmentDto = {
+  id: string;
+  taxYear: number;
+  landValue: number;
+  buildingValue: number;
+  assessedValue: number;
+  notes?: string | null;
+  createdAt: string;
+  marketValueEstimate?: number | null;
 };
 
-/* ---------------- Parcel endpoints ---------------- */
+export type SaleDto = {
+  id: string;
+  saleDate: string; // "YYYY-MM-DD" (or ISO datetime depending on backend)
+  salePrice: number;
+  assessmentToSaleRatio: number;
+};
+
+export type OwnerDto = {
+  id: string;
+  name: string;
+  mailingAddress?: string | null;
+};
+
+export type JurisdictionDto = {
+  id: string;
+  name: string;
+  code?: string | null;
+};
+
+/* ---------------- API functions ---------------- */
 
 export function searchParcels(query: string) {
   const q = query.trim();
-  const url = q ? `/api/parcels?query=${encodeURIComponent(q)}` : "/api/parcels";
+  const url = q ? `/api/Parcels?query=${encodeURIComponent(q)}` : `/api/Parcels`;
   return request<ParcelSummaryDto[]>(url);
 }
 
 export function getParcel(id: string) {
-  return request<ParcelDetailDto>(`/api/parcels/${id}`);
+  return request<ParcelDetailDto>(`/api/Parcels/${id}`);
 }
 
-export function deleteParcel(id: string) {
-  return request<void>(`/api/parcels/${id}`, { method: "DELETE" });
+// IMPORTANT: this endpoint expects a PARCEL GUID (id)
+export async function getAssessmentsByParcel(parcelId: string) {
+  // Treat 404 as "no assessments found" rather than a hard error
+  const data = await request<AssessmentDto[] | null>(
+    `/api/Assessments/byParcel/${parcelId}`,
+    { allow404: true }
+  );
+  return data ?? [];
+}
+
+export async function getSalesByParcel(parcelId: string) {
+  const data = await request<SaleDto[] | null>(
+    `/api/Sales/by-parcel/${parcelId}`,
+    { allow404: true }
+  );
+  return data ?? [];
+}
+
+export function getOwner(ownerId: string) {
+  return request<OwnerDto>(`/api/Owners/${ownerId}`);
+}
+
+export function getJurisdiction(jurisdictionId: string) {
+  return request<JurisdictionDto>(`/api/Jurisdictions/${jurisdictionId}`);
+}
+
+/* ---------------- Optional create helpers (handy later) ---------------- */
+
+export function createOwner(body: { name: string; mailingAddress?: string | null }) {
+  return request<OwnerDto>(`/api/Owners`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createJurisdiction(body: { name: string; code?: string | null }) {
+  return request<JurisdictionDto>(`/api/Jurisdictions`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createSale(body: { parcelId: string; saleDate: string; salePrice: number }) {
+  return request<SaleDto>(`/api/Sales`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createAssessment(body: {
+  parcelId: string;
+  taxYear: number;
+  landValue: number;
+  buildingValue: number;
+  marketValueEstimate?: number | null;
+}) {
+  return request<AssessmentDto>(`/api/Assessments`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 
 
-//////////////////////////////////////////////////////////////////
+
+////////////////////////////////////////////////////////////////
+
+// // frontend/src/api/client.ts
 // export const API_BASE =
-//   import.meta.env.VITE_API_BASE ?? "http://localhost:5100";
+//   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5101";
 
-// async function request<T>(
-//   path: string,
-//   options: RequestInit = {}
-// ): Promise<T> {
+// type RequestOptions = RequestInit & {
+//   allow404?: boolean; // if true, return null on 404 instead of throwing
+// };
+
+// async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
 //   const res = await fetch(`${API_BASE}${path}`, {
+//     ...options,
 //     headers: {
 //       "Content-Type": "application/json",
 //       ...(options.headers || {}),
 //     },
-//     ...options,
 //   });
+
+//   // If caller wants to treat 404 as "no data"
+//   if (res.status === 404 && options.allow404) {
+//     return null as unknown as T;
+//   }
 
 //   if (!res.ok) {
 //     const text = await res.text().catch(() => "");
-//     throw new Error(
-//       `API ${res.status}: ${res.statusText} ${text ? `- ${text}` : ""}`
-//     );
+//     throw new Error(`API ${res.status}: ${text || res.statusText}`);
 //   }
 
-//   if (res.status === 204) {
-//     // No Content
-//     return undefined as T;
-//   }
-
+//   if (res.status === 204) return undefined as T;
 //   return (await res.json()) as T;
 // }
 
-// /* ---------- Types that match the backend DTOs ---------- */
+// /* ---------- DTO Types (match backend DTOs) ---------- */
+
+// export type AssessmentSnapshotDto = {
+//   taxYear: number;
+//   landValue: number;
+//   buildingValue: number;
+//   assessedValue: number;
+//   notes?: string | null;
+// };
 
 // export type ParcelSummaryDto = {
 //   id: string;
@@ -150,6 +237,7 @@ export function deleteParcel(id: string) {
 //   longitude: number | null;
 //   ownerName?: string | null;
 //   jurisdictionName?: string | null;
+//   latestAssessment?: AssessmentSnapshotDto | null;
 // };
 
 // export type ParcelDetailDto = {
@@ -160,130 +248,55 @@ export function deleteParcel(id: string) {
 //   latitude: number | null;
 //   longitude: number | null;
 //   ownerId?: string | null;
-//   ownerName?: string | null;
+//   owner?: string | null;
 //   jurisdictionId?: string | null;
-//   jurisdictionName?: string | null;
-// };
-
-// export type CreateOrUpdateParcelDto = {
-//   parcelNumber: string;
-//   siteAddress: string;
-//   landAreaSqFt: number;
-//   latitude: number | null;
-//   longitude: number | null;
-//   ownerId?: string | null;
-//   jurisdictionId?: string | null;
+//   jurisdiction?: string | null;
 // };
 
 // export type AssessmentDto = {
 //   id: string;
-//   parcelId: string;
 //   taxYear: number;
 //   landValue: number;
 //   buildingValue: number;
-//   totalValue?: number | null;     // optional, some APIs may compute this
-//   assessedValue?: number | null;  // optional alias
-//   effectiveDate: string;
+//   assessedValue: number;
+//   notes?: string | null;
 //   createdAt: string;
-//   riskBand?: string | null;
+//   marketValueEstimate?: number | null;
 // };
 
-// export type CreateOrUpdateAssessmentDto = {
-//   taxYear: number;
-//   landValue: number;
-//   buildingValue: number;
-//   effectiveDate: string;
-// };
-
-// /** Single sale for a parcel */
 // export type SaleDto = {
 //   id: string;
-//   parcelId: string;
-//   saleDate: string;          // ISO date string
+//   saleDate: string;
 //   salePrice: number;
-//   salesRatio?: number | null;
+//   assessmentToSaleRatio: number;
 // };
 
-// /**
-//  * What we *actually* expect from GET /api/parcels/{id} right now:
-//  * base parcel detail + nested assessments and sales.
-//  */
-// export type ParcelDetailWithRelations = ParcelDetailDto & {
-//   assessments?: AssessmentDto[];
-//   sales?: SaleDto[];
-// };
-
-// /* ---------------- Parcel endpoints ---------------- */
+// /* ---------------- API functions ---------------- */
 
 // export function searchParcels(query: string) {
 //   const q = query.trim();
-//   const url = q
-//     ? `/api/parcels?query=${encodeURIComponent(q)}`
-//     : "/api/parcels";
+//   const url = q ? `/api/Parcels?query=${encodeURIComponent(q)}` : `/api/Parcels`;
 //   return request<ParcelSummaryDto[]>(url);
 // }
 
 // export function getParcel(id: string) {
-//   // Note: includes assessments + sales
-//   return request<ParcelDetailWithRelations>(`/api/parcels/${id}`);
+//   return request<ParcelDetailDto>(`/api/Parcels/${id}`);
 // }
 
-// export function createParcel(body: CreateOrUpdateParcelDto) {
-//   return request<ParcelDetailDto>(`/api/parcels`, {
-//     method: "POST",
-//     body: JSON.stringify(body),
-//   });
+// // IMPORTANT: this endpoint expects a PARCEL GUID (id)
+// export async function getAssessmentsByParcel(parcelId: string) {
+//   // Treat 404 as "no assessments found" rather than a hard error
+//   const data = await request<AssessmentDto[] | null>(
+//     `/api/Assessments/byParcel/${parcelId}`,
+//     { allow404: true }
+//   );
+//   return data ?? [];
 // }
 
-// export function updateParcel(id: string, body: CreateOrUpdateParcelDto) {
-//   return request<void>(`/api/parcels/${id}`, {
-//     method: "PUT",
-//     body: JSON.stringify(body),
-//   });
-// }
-
-// export function deleteParcel(id: string) {
-//   return request<void>(`/api/parcels/${id}`, { method: "DELETE" });
-// }
-
-// /* ---------------- Assessment endpoints ---------------- */
-
-// export function getAssessments(parcelId: string) {
-//   return request<AssessmentDto[]>(`/api/parcels/${parcelId}/assessments`);
-// }
-
-// export function createAssessment(
-//   parcelId: string,
-//   body: CreateOrUpdateAssessmentDto
-// ) {
-//   return request<AssessmentDto>(`/api/parcels/${parcelId}/assessments`, {
-//     method: "POST",
-//     body: JSON.stringify(body),
-//   });
-// }
-
-// export function updateAssessment(
-//   id: string,
-//   body: CreateOrUpdateAssessmentDto
-// ) {
-//   return request<void>(`/api/assessments/${id}`, {
-//     method: "PUT",
-//     body: JSON.stringify(body),
-//   });
-// }
-
-// export function deleteAssessment(id: string) {
-//   return request<void>(`/api/assessments/${id}`, { method: "DELETE" });
-// }
-
-// /* ---------------- AI insight endpoint ---------------- */
-
-// export type ParcelAiInsightDto = {
-//   parcelId: string;
-//   riskBand: string;
-//   explanation: string;
-// };
-
-// export function getParcelAiInsight(parcelId: string) {
-//   return request<ParcelAiInsightDto>(`/api/parcels/${parcelId}/ai-insights`);
+// export async function getSalesByParcel(parcelId: string) {
+//   const data = await request<SaleDto[] | null>(
+//     `/api/Sales/by-parcel/${parcelId}`,
+//     { allow404: true }
+//   );
+//   return data ?? [];
 // }

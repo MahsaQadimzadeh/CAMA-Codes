@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using NetTopologySuite.Geometries;
+using System.Text.Json.Serialization;
 
 namespace ParcelAssessmentService.Models;
 
@@ -8,29 +8,30 @@ public class Parcel
     public Guid Id { get; set; }
 
     [Required]
-    [MaxLength(64)]
     public string ParcelNumber { get; set; } = string.Empty;
 
     [Required]
-    [MaxLength(256)]
     public string SiteAddress { get; set; } = string.Empty;
 
     public decimal LandAreaSqFt { get; set; }
+    // public double? Latitude { get; set; }
+    // public double? Longitude { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
 
-    // Simple lat/lon centroid (for mapping on the frontend)
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
-
-    // Full polygon geometry in SRID 4326 (WGS84)
-    public Polygon? Geometry { get; set; }
 
     public Guid? OwnerId { get; set; }
+    [JsonIgnore]
     public Owner? Owner { get; set; }
 
     public Guid? JurisdictionId { get; set; }
+    [JsonIgnore]
     public Jurisdiction? Jurisdiction { get; set; }
 
-    public ICollection<Assessment> Assessments { get; set; } = new List<Assessment>();
+    // IMPORTANT: prevent cycles if a Parcel entity is ever serialized
+    [JsonIgnore]
+    public List<Assessment> Assessments { get; set; } = new();
 
-    public ICollection<Sale> Sales { get; set; } = new List<Sale>();
+    [JsonIgnore]
+    public List<Sale> Sales { get; set; } = new();
 }

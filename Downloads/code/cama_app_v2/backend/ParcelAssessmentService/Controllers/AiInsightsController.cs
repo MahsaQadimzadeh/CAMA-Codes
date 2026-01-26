@@ -37,11 +37,9 @@ namespace ParcelAssessmentService.Controllers;
 [Route("api/[controller]")]
 public class AiInsightsController : ControllerBase
 {
-    // Temporary stub – AI insights not implemented in this build
     [HttpGet]
     public IActionResult Get()
     {
         return NotFound("AI insights are not implemented in this build.");
     }
 }
-

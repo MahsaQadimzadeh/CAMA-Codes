@@ -17,50 +17,53 @@ public class AssessmentsController : ControllerBase
         _context = context;
     }
 
-    // GET: api/assessments/byParcel/{parcelId}
-    // ✅ Return DTOs (NOT EF entities) to avoid cycles
+    // GET api/assessments/byParcel/{parcelId}
     [HttpGet("byParcel/{parcelId:guid}")]
     public async Task<ActionResult<IEnumerable<AssessmentDto>>> GetByParcel(Guid parcelId)
     {
-        var exists = await _context.Parcels.AsNoTracking().AnyAsync(p => p.Id == parcelId);
-        if (!exists) return NotFound($"Parcel {parcelId} not found.");
+        var parcelExists = await _context.Parcels.AsNoTracking().AnyAsync(p => p.Id == parcelId);
+        if (!parcelExists) return NotFound($"Parcel {parcelId} not found.");
 
-        var list = await _context.Assessments
+        var items = await _context.Assessments
             .AsNoTracking()
             .Where(a => a.ParcelId == parcelId)
-            .OrderByDescending(a => a.TaxYear)
-            .ThenByDescending(a => a.CreatedAt)
+            .OrderByDescending(a => a.CreatedAt)
             .Select(a => new AssessmentDto(
                 a.Id,
                 a.TaxYear,
                 a.LandValue,
                 a.BuildingValue,
-                a.LandValue + a.BuildingValue,
-                null
+                a.TotalAssessedValue,
+                null,
+                a.CreatedAt,
+                a.MarketValueEstimate
             ))
             .ToListAsync();
 
-        return Ok(list);
+        return Ok(items);
     }
 
-    // POST: api/assessments
-    // ✅ Accept a request model, return DTO
+    // POST api/assessments
     [HttpPost]
-    public async Task<ActionResult<AssessmentDto>> CreateAssessment([FromBody] AssessmentCreateRequest req)
+    public async Task<ActionResult<AssessmentDto>> Create([FromBody] CreateAssessmentDto body)
     {
-        // Validate parcel exists so we don't create orphan assessments
-        var exists = await _context.Parcels.AsNoTracking().AnyAsync(p => p.Id == req.ParcelId);
-        if (!exists) return NotFound($"Parcel {req.ParcelId} not found.");
+        // Model validation happens automatically because of [ApiController],
+        // but keeping this guard makes debugging easier.
+        if (body == null) return BadRequest("Body is required.");
+
+        var parcelExists = await _context.Parcels.AnyAsync(p => p.Id == body.ParcelId);
+        if (!parcelExists) return BadRequest("ParcelId does not exist.");
 
         var assessment = new Assessment
         {
             Id = Guid.NewGuid(),
-            ParcelId = req.ParcelId,
-            TaxYear = req.TaxYear,
-            LandValue = req.LandValue,
-            BuildingValue = req.BuildingValue,
-            MarketValueEstimate = req.MarketValueEstimate,
-            CreatedAt = DateTime.UtcNow
+            ParcelId = body.ParcelId,
+            TaxYear = body.TaxYear,
+            LandValue = body.LandValue,
+            BuildingValue = body.BuildingValue,
+            MarketValueEstimate = body.MarketValueEstimate,
+            CreatedAt = DateTime.UtcNow,
+            Parcel = null
         };
 
         _context.Assessments.Add(assessment);
@@ -71,31 +74,47 @@ public class AssessmentsController : ControllerBase
             assessment.TaxYear,
             assessment.LandValue,
             assessment.BuildingValue,
-            assessment.LandValue + assessment.BuildingValue,
-            null
+            assessment.TotalAssessedValue,
+            null,
+            assessment.CreatedAt,
+            assessment.MarketValueEstimate
         );
 
-        return CreatedAtAction(nameof(GetByParcel), new { parcelId = assessment.ParcelId }, dto);
+        return CreatedAtAction(nameof(GetById), new { id = assessment.Id }, dto);
+    }
+
+    // GET api/assessments/{id}
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<AssessmentDto>> GetById(Guid id)
+    {
+        var dto = await _context.Assessments
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new AssessmentDto(
+                x.Id,
+                x.TaxYear,
+                x.LandValue,
+                x.BuildingValue,
+                x.TotalAssessedValue,
+                null,
+                x.CreatedAt,
+                x.MarketValueEstimate
+            ))
+            .FirstOrDefaultAsync();
+
+        if (dto == null) return NotFound();
+        return Ok(dto);
     }
 }
 
-// ✅ Request model for POST to avoid binding full EF entity (and navigation props)
-public record AssessmentCreateRequest(
-    Guid ParcelId,
-    int TaxYear,
-    decimal LandValue,
-    decimal BuildingValue,
-    decimal? MarketValueEstimate
-);
 
 
 
-
-
-///////////////////////////////////////////////////////
+// // backend/ParcelAssessmentService/Controllers/AssessmentsController.cs
 // using Microsoft.AspNetCore.Mvc;
 // using Microsoft.EntityFrameworkCore;
 // using ParcelAssessmentService.Data;
+// using ParcelAssessmentService.Dto;
 // using ParcelAssessmentService.Models;
 
 // namespace ParcelAssessmentService.Controllers;
@@ -111,27 +130,89 @@ public record AssessmentCreateRequest(
 //         _context = context;
 //     }
 
-//     // GET: api/assessments/byParcel/{parcelId}
+//     // GET api/assessments/byParcel/{parcelId}
 //     [HttpGet("byParcel/{parcelId:guid}")]
-//     public async Task<ActionResult<IEnumerable<Assessment>>> GetByParcel(Guid parcelId)
+//     public async Task<ActionResult<IEnumerable<AssessmentDto>>> GetByParcel(Guid parcelId)
 //     {
-//         var list = await _context.Assessments
+//         var parcelExists = await _context.Parcels.AsNoTracking().AnyAsync(p => p.Id == parcelId);
+//         if (!parcelExists) return NotFound($"Parcel {parcelId} not found.");
+
+//         var items = await _context.Assessments
+//             .AsNoTracking()
 //             .Where(a => a.ParcelId == parcelId)
-//             .OrderByDescending(a => a.TaxYear)
+//             .OrderByDescending(a => a.CreatedAt)
+//             .Select(a => new AssessmentDto(
+//                 a.Id,
+//                 a.TaxYear,
+//                 a.LandValue,
+//                 a.BuildingValue,
+//                 a.TotalAssessedValue,
+//                 null,
+//                 a.CreatedAt,
+//                 a.MarketValueEstimate
+//             ))
 //             .ToListAsync();
 
-//         return Ok(list);
+//         return Ok(items);
 //     }
 
-//     // POST: api/assessments
+//     // POST api/assessments
 //     [HttpPost]
-//     public async Task<ActionResult<Assessment>> CreateAssessment(Assessment assessment)
+//     public async Task<ActionResult<AssessmentDto>> Create([FromBody] CreateAssessmentDto body)
 //     {
-//         assessment.Id = Guid.NewGuid();
-//         assessment.CreatedAt = DateTime.UtcNow;
+//         if (body == null) return BadRequest("Body is required.");
+
+//         var parcelExists = await _context.Parcels.AnyAsync(p => p.Id == body.ParcelId);
+//         if (!parcelExists) return BadRequest("ParcelId does not exist.");
+
+//         var assessment = new Assessment
+//         {
+//             Id = Guid.NewGuid(),
+//             ParcelId = body.ParcelId,
+//             TaxYear = body.TaxYear,
+//             LandValue = body.LandValue,
+//             BuildingValue = body.BuildingValue,
+//             MarketValueEstimate = body.MarketValueEstimate,
+//             CreatedAt = body.CreatedAt ?? DateTime.UtcNow
+//         };
+
 //         _context.Assessments.Add(assessment);
 //         await _context.SaveChangesAsync();
 
-//         return CreatedAtAction(nameof(GetByParcel), new { parcelId = assessment.ParcelId }, assessment);
+//         var dto = new AssessmentDto(
+//             assessment.Id,
+//             assessment.TaxYear,
+//             assessment.LandValue,
+//             assessment.BuildingValue,
+//             assessment.TotalAssessedValue,
+//             null,
+//             assessment.CreatedAt,
+//             assessment.MarketValueEstimate
+//         );
+
+//         return CreatedAtAction(nameof(GetById), new { id = assessment.Id }, dto);
+//     }
+
+//     // GET api/assessments/{id}
+//     [HttpGet("{id:guid}")]
+//     public async Task<ActionResult<AssessmentDto>> GetById(Guid id)
+//     {
+//         var dto = await _context.Assessments
+//             .AsNoTracking()
+//             .Where(x => x.Id == id)
+//             .Select(x => new AssessmentDto(
+//                 x.Id,
+//                 x.TaxYear,
+//                 x.LandValue,
+//                 x.BuildingValue,
+//                 x.TotalAssessedValue,
+//                 null,
+//                 x.CreatedAt,
+//                 x.MarketValueEstimate
+//             ))
+//             .FirstOrDefaultAsync();
+
+//         if (dto == null) return NotFound();
+//         return Ok(dto);
 //     }
 // }
