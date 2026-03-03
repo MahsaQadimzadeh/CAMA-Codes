@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: cama_db
+    environment:
+      POSTGRES_DB: cama_db
+      POSTGRES_USER: cama_user
+      POSTGRES_PASSWORD: cama_password
+    ports:
+      - "5433:5432"        # host:container
+    volumes:
+      - cama_db_data:/var/lib/postgresql/data
+
+
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../infra/Dockerfile.api
+    container_name: cama_api
+    depends_on:
+      - db
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=cama_db;Username=cama_user;Password=cama_password"
+    ports:
+      - "5100:8080"
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../infra/Dockerfile.frontend
+    container_name: cama_frontend
+    depends_on:
+      - api
+    environment:
+      # URL that the BROWSER can reach
+      VITE_API_BASE: "http://localhost:5100"
+    ports:
+      - "3000:80"
+
+volumes:
+  cama_db_data:
